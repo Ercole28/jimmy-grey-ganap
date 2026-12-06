@@ -637,8 +637,7 @@ export function analyzeArus(
     status,
     recommendations,
     statusBarTitle: "Key Takeaways",
-    footerLeft:
-      "LAP2026_Banten_ArusKapal — PT Pelabuhan Indonesia (Persero), Regional 2 Banten",
+    footerLeft: `LAP${year}_Banten_ArusKapal — PT Pelabuhan Indonesia (Persero), Regional 2 Banten`,
     footerRight:
       "Disiapkan: Juli 2026 · Kunjungan dalam Call, GT dalam satuan Gross Tonnage",
   };

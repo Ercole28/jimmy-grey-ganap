@@ -50,6 +50,8 @@ export interface YoyGroup {
 export interface YoyAnalysis extends ReportHeaderData {
   prevYear: string;
   curYear: string;
+  /** Months compared in both years, e.g. "Jan–November". */
+  periodLabel: string;
   insight: InsightSegment[];
   kpis: KpiCardData[];
   groups: YoyGroup[];
@@ -391,7 +393,8 @@ export function analyzeYoy(
   return {
     prevYear,
     curYear,
-    eyebrow: `Perbandingan Tahunan · ${months} ${prevYear} vs ${curYear}`,
+    periodLabel: months,
+    eyebrow: `Perbandingan BPR · ${months} ${prevYear} vs ${curYear}`,
     title: "Kinerja ",
     titleAccent: `${prevYear} vs ${curYear}`,
     subtitle:

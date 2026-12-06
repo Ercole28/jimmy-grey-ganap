@@ -677,7 +677,7 @@ export function analyzeProduksi(
     status,
     recommendations,
     statusBarTitle: "Status Kinerja & Penanda Penting",
-    footerLeft: `LAP2026 Banten — Kinerja Produksi Pelayanan s.d. ${MONTH_NAMES[throughMonth]} ${year} — PT Pelabuhan Indonesia (Persero)`,
+    footerLeft: `LAP${year} Banten — Kinerja Produksi Pelayanan s.d. ${MONTH_NAMES[throughMonth]} ${year} — PT Pelabuhan Indonesia (Persero)`,
     footerRight: `Satuan volume produksi sesuai kolom · Periode Januari–${MONTH_NAMES[throughMonth]} ${year} · Disiapkan Juli 2026`,
   };
 }

@@ -2,6 +2,7 @@ import { GroupedBarChart } from "../components/charts/GroupedBarChart";
 import { ExecutiveInsight } from "../components/ExecutiveInsight";
 import { KpiCard } from "../components/KpiCard";
 import { StatusBar } from "../components/StatusBar";
+import { ToolbarSelect } from "../components/ToolbarSelect";
 import type { YoyAnalysis, YoyRow } from "../lib/analysis/yoy";
 import { formatValue } from "../lib/months";
 
@@ -26,9 +27,38 @@ function DeltaCell({ row }: { row: YoyRow }) {
   );
 }
 
-export function YoyTab({ analysis: a }: { analysis: YoyAnalysis }) {
+interface YoyTabProps {
+  analysis: YoyAnalysis;
+  /** Years the report year can be compared with (every other configured year). */
+  compareYears: string[];
+  compareYear: string;
+  onCompareYearChange: (year: string) => void;
+}
+
+export function YoyTab({
+  analysis: a,
+  compareYears,
+  compareYear,
+  onCompareYearChange,
+}: YoyTabProps) {
   return (
     <>
+      <div className="compare-bar">
+        <span className="toolbar__label">
+          Tahun {a.curYear} dibandingkan dengan
+        </span>
+        <ToolbarSelect
+          value={compareYear}
+          options={compareYears.map((y) => ({ value: y, label: y }))}
+          onChange={onCompareYearChange}
+          ariaLabel="Tahun pembanding"
+        />
+        <span className="compare-bar__note">
+          Periode sama: {a.periodLabel}. Tahun laporan diganti lewat pilihan
+          Tahun di atas.
+        </span>
+      </div>
+
       <ExecutiveInsight segments={a.insight} />
 
       <div className="sec-group">

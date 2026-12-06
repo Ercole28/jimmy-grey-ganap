@@ -13,6 +13,13 @@ const EMPTY_SHEETS: SheetsById = {
   PRODUKSI: null,
 };
 
+/**
+ * Loaded years, shared by every hook instance (the main year and the
+ * comparison year), so switching back to a year already seen is instant.
+ * Refresh always re-downloads.
+ */
+const cache = new Map<string, { sheets: SheetsById; syncedAt: Date }>();
+
 async function fetchAndParse(
   source: YearSource,
   tab: TabId,
@@ -26,61 +33,88 @@ async function fetchAndParse(
 
 export interface UseSheetData {
   sheets: SheetsById;
+  /** Year the current `sheets` belong to (null until a year has loaded). */
+  loadedYear: string | null;
   loading: boolean;
   error: string | null;
   lastSynced: Date | null;
   refresh: () => void;
 }
 
-/** Loads the four tabs of one year's sheet file; reloads when the year changes. */
+/** Loads the four tabs of one year's sheet file; switches when the year changes. */
 export function useSheetData(
   source: YearSource | undefined,
   /** When true, a missing source just means "not wanted yet": stay idle, no error. */
   optional = false,
 ): UseSheetData {
   const [sheets, setSheets] = useState<SheetsById>(EMPTY_SHEETS);
+  const [loadedYear, setLoadedYear] = useState<string | null>(null);
   const [loading, setLoading] = useState(!optional);
   const [error, setError] = useState<string | null>(null);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
-  const inFlight = useRef(false);
+  // Only the latest request may write state (a slow fetch for a year the user
+  // already switched away from must not overwrite the newer year).
+  const requestId = useRef(0);
 
-  const refresh = useCallback(() => {
-    if (inFlight.current) return;
-    if (!source) {
-      setLoading(false);
-      if (optional) return;
-      setError(
-        "Belum ada sheet yang dikonfigurasi — isi VITE_GOOGLE_SHEET_ID_<tahun> di .env",
-      );
-      return;
-    }
-    inFlight.current = true;
-    setLoading(true);
-    setError(null);
-
-    Promise.all(TAB_IDS.map((tab) => fetchAndParse(source, tab)))
-      .then((results) => {
-        const next = { ...EMPTY_SHEETS };
-        TAB_IDS.forEach((tab, i) => {
-          next[tab] = results[i];
-        });
-        setSheets(next);
-        setLastSynced(new Date());
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error ? err.message : "Failed to load sheet data",
-        );
-      })
-      .finally(() => {
-        inFlight.current = false;
+  const load = useCallback(
+    (force: boolean) => {
+      const id = ++requestId.current;
+      if (!source) {
         setLoading(false);
-      });
-  }, [source, optional]);
+        if (!optional)
+          setError(
+            "Belum ada sheet yang dikonfigurasi — isi VITE_GOOGLE_SHEET_ID_<tahun> di .env",
+          );
+        return;
+      }
+      const cached = cache.get(source.sheetId);
+      if (cached && !force) {
+        setSheets(cached.sheets);
+        setLoadedYear(source.year);
+        setLastSynced(cached.syncedAt);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      if (!cached) {
+        // Different year, nothing cached: don't keep showing the old year.
+        setSheets(EMPTY_SHEETS);
+        setLoadedYear(null);
+      }
+
+      Promise.all(TAB_IDS.map((tab) => fetchAndParse(source, tab)))
+        .then((results) => {
+          const next = { ...EMPTY_SHEETS };
+          TAB_IDS.forEach((tab, i) => {
+            next[tab] = results[i];
+          });
+          const syncedAt = new Date();
+          cache.set(source.sheetId, { sheets: next, syncedAt });
+          if (id !== requestId.current) return;
+          setSheets(next);
+          setLoadedYear(source.year);
+          setLastSynced(syncedAt);
+        })
+        .catch((err: unknown) => {
+          if (id !== requestId.current) return;
+          setError(
+            err instanceof Error ? err.message : "Failed to load sheet data",
+          );
+        })
+        .finally(() => {
+          if (id === requestId.current) setLoading(false);
+        });
+    },
+    [source, optional],
+  );
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    load(false);
+  }, [load]);
 
-  return { sheets, loading, error, lastSynced, refresh };
+  const refresh = useCallback(() => load(true), [load]);
+
+  return { sheets, loadedYear, loading, error, lastSynced, refresh };
 }
