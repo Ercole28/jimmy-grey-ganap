@@ -16,9 +16,49 @@ const CODE = {
   WT_KONSOLIDASI: "E130100000000",
   AT_KONSOLIDASI: "E130400000000",
   TRT_KONSOLIDASI: "E130500000000",
-  TGH_CURAH_KERING_KONSOLIDASI: "D130300000000",
-  TGH_CURAH_CAIR_KONSOLIDASI: "D130200000000",
 };
+
+/**
+ * Konsolidasi B/M productivity. Each code has a T/G/H row followed by a T/S/D
+ * row with the same code, so rows are looked up by code + unit.
+ * `chart` rows (per commodity at Terminal Multipurpose) feed the monthly chart
+ * and the best/weakest comparison; every row feeds the detail table.
+ */
+const PRODUCTIVITY = [
+  {
+    label: "General Cargo",
+    code: "D130101000000",
+    color: "#6CA4E0",
+    chart: true,
+  },
+  { label: "Bag Cargo", code: "D130102000000", color: "#C07808", chart: true },
+  { label: "Curah Cair", code: "D130103000000", color: "#0B8A60", chart: true },
+  {
+    label: "Curah Kering",
+    code: "D130104000000",
+    color: "#1358A4",
+    chart: true,
+  },
+  {
+    label: "Terminal Curah Cair",
+    code: "D130200000000",
+    color: "#10986A",
+    chart: false,
+  },
+  {
+    label: "Terminal Curah Kering",
+    code: "D130300000000",
+    color: "#1E62C4",
+    chart: false,
+  },
+];
+
+/**
+ * A month this far off the mean of the other months is treated as a
+ * data-entry error: left out of averages/trends/charts and flagged for
+ * validation. Normal month-to-month swings in T/G/H stay well under this.
+ */
+const DATA_ERROR_THRESHOLD = 3; // >= 300% deviation
 
 const TERMINALS = [
   {
@@ -54,6 +94,40 @@ function byCode(roots: SheetNode[], code: string): SheetNode | undefined {
   return findAllByCode(roots, code)[0];
 }
 
+function byCodeUnit(
+  roots: SheetNode[],
+  code: string,
+  unit: string,
+): SheetNode | undefined {
+  return findAllByCode(roots, code).find((n) => n.unit === unit);
+}
+
+/** Copy of `node` with one month blanked out (used to drop a data-entry error). */
+function withoutMonth(
+  node: SheetNode | undefined,
+  monthIndex: number | undefined,
+): SheetNode | undefined {
+  if (!node || monthIndex === undefined) return node;
+  return {
+    ...node,
+    months: node.months.map((v, i) => (i === monthIndex ? null : v)),
+  };
+}
+
+export interface ProductivityDetail {
+  label: string;
+  color: string;
+  /** Period average, data-entry errors excluded. */
+  tgh: number | null;
+  tsd: number | null;
+  /** First vs latest reported month, % change of T/G/H. */
+  trendPct: number | null;
+  /** T/G/H month left out of the averages because it looks like a typo. */
+  anomaly: { monthIndex: number; value: number; deviationPct: number } | null;
+  isBest?: boolean;
+  isWorst?: boolean;
+}
+
 export interface TerminalDetail {
   label: string;
   bt: number | null;
@@ -85,8 +159,13 @@ export interface KinerjaAnalysis extends ReportHeaderData {
   serviceAT: (number | null)[];
   serviceWT: (number | null)[];
   serviceSubtitle: string;
-  productivityTrend: (number | null)[];
+  productivityDatasets: {
+    label: string;
+    data: (number | null)[];
+    color: string;
+  }[];
   productivitySubtitle: string;
+  productivity: ProductivityDetail[];
   terminals: TerminalDetail[];
   status: StatusBarItem[];
   recommendations: RecommendationCard[];
@@ -104,8 +183,60 @@ export function analyzeKinerja(
 
   const wtNode = byCode(roots, CODE.WT_KONSOLIDASI);
   const atNode = byCode(roots, CODE.AT_KONSOLIDASI);
-  const tghKeringNode = byCode(roots, CODE.TGH_CURAH_KERING_KONSOLIDASI);
-  const tghCairNode = byCode(roots, CODE.TGH_CURAH_CAIR_KONSOLIDASI);
+
+  // ---- Productivity per commodity (Konsolidasi) ----
+  const productivityRows = PRODUCTIVITY.map((p) => {
+    const rawTgh = byCodeUnit(roots, p.code, "T/G/H");
+    const rawTsd = byCodeUnit(roots, p.code, "T/S/D");
+    const anomaly = findAnomaly(rawTgh, throughMonth, DATA_ERROR_THRESHOLD);
+    const tsdAnomaly = findAnomaly(rawTsd, throughMonth, DATA_ERROR_THRESHOLD);
+    const tghNode = withoutMonth(rawTgh, anomaly?.monthIndex);
+    const tsdNode = withoutMonth(rawTsd, tsdAnomaly?.monthIndex);
+    const trend = firstVsLatest(tghNode, throughMonth);
+    const detail: ProductivityDetail = {
+      label: p.label,
+      color: p.color,
+      tgh: cumulativeAverage(tghNode, throughMonth),
+      tsd: cumulativeAverage(tsdNode, throughMonth),
+      trendPct: trend?.deltaPct ?? null,
+      anomaly: anomaly
+        ? {
+            monthIndex: anomaly.monthIndex,
+            value: anomaly.value,
+            deviationPct: anomaly.deviationPct,
+          }
+        : null,
+    };
+    return { ...p, tghNode, trend, detail };
+  }).filter((r) => r.detail.tgh !== null);
+  type ProductivityRow = (typeof productivityRows)[number];
+
+  // Best / weakest compared among the per-commodity (Multipurpose) rows.
+  const commodityRows = productivityRows.filter((r) => r.chart);
+  const bestCommodity = commodityRows.reduce<ProductivityRow | null>(
+    (a, b) => (a === null || (b.detail.tgh ?? 0) > (a.detail.tgh ?? 0) ? b : a),
+    null,
+  );
+  const worstCommodity = commodityRows.reduce<ProductivityRow | null>(
+    (a, b) => (a === null || (b.detail.tgh ?? 0) < (a.detail.tgh ?? 0) ? b : a),
+    null,
+  );
+  const avgCommodityTgh =
+    commodityRows.length > 0
+      ? commodityRows.reduce((a, r) => a + (r.detail.tgh ?? 0), 0) /
+        commodityRows.length
+      : null;
+  const productivity: ProductivityDetail[] = productivityRows.map((r) => ({
+    ...r.detail,
+    isBest: r === bestCommodity,
+    isWorst: r === worstCommodity && commodityRows.length > 1,
+  }));
+
+  /** Rows whose T/G/H fell more than 10% from first to latest month. */
+  const declines = productivityRows.filter(
+    (r) => r.trend !== null && r.trend.deltaPct < -10,
+  );
+  const anomalies = productivityRows.filter((r) => r.detail.anomaly !== null);
 
   const wtAvg = cumulativeAverage(wtNode, throughMonth);
   const atAvg = cumulativeAverage(atNode, throughMonth);
@@ -149,8 +280,6 @@ export function analyzeKinerja(
   ];
 
   const itTrend = firstVsLatest(byCode(roots, TERMINALS[0].it), throughMonth);
-  const productivityTrend = firstVsLatest(tghKeringNode, throughMonth);
-  const anomaly = findAnomaly(tghCairNode, throughMonth);
   // Generic "how far through the year" fill for non-ratio KPI cards — see arus.ts for derivation.
   const yearElapsedPct = ((throughMonth + 1) / 12) * 100;
 
@@ -239,11 +368,12 @@ export function analyzeKinerja(
       ? `AT Konsolidasi ${formatValue(atAvg, { decimals: 2 })} jam; WT ${wtDescriptor}`
       : "Rata-rata Approach Time & Waiting Time per segmen pelayaran.";
 
-  let productivitySubtitle = productivityTrend
-    ? `Tren ${productivityTrend.deltaPct < 0 ? "menurun" : "meningkat"} ${formatValue(productivityTrend.deltaPct, { decimals: 1 })}% (${MONTH_NAMES_SHORT[productivityTrend.firstMonth]}→${MONTH_NAMES_SHORT[productivityTrend.latestMonth]})`
-    : "Tren bulanan produktivitas bongkar muat Curah Kering (Konsolidasi).";
-  if (anomaly)
-    productivitySubtitle += `; Curah Cair ada anomali data ${MONTH_NAMES[anomaly.monthIndex]}`;
+  let productivitySubtitle =
+    bestCommodity && worstCommodity && bestCommodity !== worstCommodity
+      ? `${bestCommodity.label} tertinggi (${formatValue(bestCommodity.detail.tgh ?? 0, { decimals: 1 })} T/G/H), ${worstCommodity.label} terendah (${formatValue(worstCommodity.detail.tgh ?? 0, { decimals: 1 })} T/G/H)`
+      : "Tren bulanan produktivitas bongkar muat per komoditas (Konsolidasi).";
+  if (anomalies.length > 0)
+    productivitySubtitle += `; ${anomalies.map((r) => `${r.label} ${MONTH_NAMES_SHORT[r.detail.anomaly!.monthIndex]}`).join(", ")} dikecualikan (anomali data)`;
 
   // ---- Insight ----
   const insight: InsightSegment[] = [];
@@ -276,15 +406,24 @@ export function analyzeKinerja(
     seg(`${formatValue(Math.abs(itTrend.deltaPct), { decimals: 1 })}%`, "b");
   }
   seg(".");
-  if (productivityTrend && productivityTrend.deltaPct < -10) {
+  if (avgCommodityTgh !== null && bestCommodity && worstCommodity) {
+    seg(" Produktivitas B/M rata-rata ");
+    seg(`${formatValue(avgCommodityTgh, { decimals: 1 })} T/G/H`, "b");
     seg(
-      ` Produktivitas Curah Kering menurun ${formatValue(productivityTrend.deltaPct, { decimals: 1 })}% (${MONTH_NAMES[productivityTrend.firstMonth]}→${MONTH_NAMES[productivityTrend.latestMonth]})`,
+      bestCommodity !== worstCommodity
+        ? ` — ${bestCommodity.label} tertinggi, ${worstCommodity.label} terendah.`
+        : ".",
+    );
+  }
+  if (declines.length > 0) {
+    seg(
+      ` Produktivitas menurun pada ${declines.map((r) => `${r.label} ${formatValue(r.trend!.deltaPct, { decimals: 1 })}% (${MONTH_NAMES_SHORT[r.trend!.firstMonth]}→${MONTH_NAMES_SHORT[r.trend!.latestMonth]})`).join(", ")}${anomalies.length > 0 ? "" : "."}`,
       "i",
     );
   }
-  if (anomaly) {
+  if (anomalies.length > 0) {
     seg(
-      `${productivityTrend && productivityTrend.deltaPct < -10 ? " dan terdapat" : " Terdapat"} anomali data T/G/H Curah Cair ${MONTH_NAMES[anomaly.monthIndex]} (${formatValue(anomaly.value)}) yang perlu validasi.`,
+      `${declines.length > 0 ? " dan terdapat" : " Terdapat"} anomali data T/G/H ${anomalies.map((r) => `${r.label} ${MONTH_NAMES[r.detail.anomaly!.monthIndex]} (${formatValue(r.detail.anomaly!.value)})`).join(", ")} yang perlu validasi.`,
       "i",
     );
   }
@@ -324,19 +463,17 @@ export function analyzeKinerja(
       trackPercent: yearElapsedPct,
     },
     {
-      label: "Produktivitas Curah Kering",
+      label: "Produktivitas B/M (rata-rata komoditas)",
       value:
-        cumulativeAverage(tghKeringNode, throughMonth) !== null
-          ? formatValue(cumulativeAverage(tghKeringNode, throughMonth)!, {
-              decimals: 1,
-            })
+        avgCommodityTgh !== null
+          ? formatValue(avgCommodityTgh, { decimals: 1 })
           : "—",
       unit: "T/G/H",
-      deltaText: productivityTrend
-        ? `${productivityTrend.deltaPct >= 0 ? "▲" : "▼"} ${formatValue(Math.abs(productivityTrend.deltaPct), { decimals: 1 })}% vs ${MONTH_NAMES[productivityTrend.firstMonth]} ${year}`
-        : undefined,
-      deltaTone:
-        productivityTrend && productivityTrend.deltaPct < 0 ? "down" : "up",
+      deltaText:
+        bestCommodity && worstCommodity && bestCommodity !== worstCommodity
+          ? `Tertinggi ${bestCommodity.label} ${formatValue(bestCommodity.detail.tgh ?? 0, { decimals: 1 })} · terendah ${worstCommodity.label} ${formatValue(worstCommodity.detail.tgh ?? 0, { decimals: 1 })}`
+          : undefined,
+      deltaTone: declines.length > 0 ? "down" : "neutral",
       color: "amber",
       trackPercent: yearElapsedPct,
     },
@@ -374,15 +511,15 @@ export function analyzeKinerja(
       tone: "ok",
     });
   }
-  if (productivityTrend && productivityTrend.deltaPct < -10) {
+  for (const r of declines) {
     status.push({
-      text: `Produktivitas Curah Kering turun ${formatValue(Math.abs(productivityTrend.deltaPct), { decimals: 1 })}% (${formatValue(productivityTrend.first, { decimals: 1 })}→${formatValue(productivityTrend.latest, { decimals: 1 })} T/G/H)`,
+      text: `Produktivitas ${r.label} turun ${formatValue(Math.abs(r.trend!.deltaPct), { decimals: 1 })}% (${formatValue(r.trend!.first, { decimals: 1 })}→${formatValue(r.trend!.latest, { decimals: 1 })} T/G/H)`,
       tone: "warn",
     });
   }
-  if (anomaly) {
+  for (const r of anomalies) {
     status.push({
-      text: `Anomali data T/G/H Curah Cair ${MONTH_NAMES[anomaly.monthIndex]} (${formatValue(anomaly.value)}) — perlu validasi`,
+      text: `Anomali data T/G/H ${r.label} ${MONTH_NAMES[r.detail.anomaly!.monthIndex]} (${formatValue(r.detail.anomaly!.value)}) — dikecualikan, perlu validasi`,
       tone: "warn",
     });
   }
@@ -394,11 +531,11 @@ export function analyzeKinerja(
 
   // ---- Recommendations ----
   const recommendations: RecommendationCard[] = [];
-  if (productivityTrend && productivityTrend.deltaPct < -10) {
+  if (declines.length > 0) {
     recommendations.push({
       type: "op",
-      headline: "Tindak lanjuti penurunan produktivitas Curah Kering",
-      body: `Produktivitas Curah Kering turun ${formatValue(Math.abs(productivityTrend.deltaPct), { decimals: 1 })}% (${formatValue(productivityTrend.first, { decimals: 1 })} → ${formatValue(productivityTrend.latest, { decimals: 1 })} T/G/H) selama ${periodLabel} ${year}. Audit jumlah alat/gang dan hambatan operasi pada terminal.`,
+      headline: `Tindak lanjuti penurunan produktivitas ${declines.map((r) => r.label).join(", ")}`,
+      body: `${declines.map((r) => `${r.label} turun ${formatValue(Math.abs(r.trend!.deltaPct), { decimals: 1 })}% (${formatValue(r.trend!.first, { decimals: 1 })} → ${formatValue(r.trend!.latest, { decimals: 1 })} T/G/H)`).join("; ")} selama ${periodLabel} ${year}. Audit jumlah alat/gang dan hambatan operasi pada terminal.`,
       when: "Jangka Pendek",
     });
   }
@@ -410,11 +547,12 @@ export function analyzeKinerja(
       when: "Jangka Menengah",
     });
   }
-  if (anomaly) {
+  for (const r of anomalies) {
+    const a = r.detail.anomaly!;
     recommendations.push({
       type: "rk",
-      headline: "Validasi data T/G/H Curah Cair sebelum dipakai",
-      body: `Nilai ${formatValue(anomaly.value)} T/G/H pada ${MONTH_NAMES[anomaly.monthIndex]} ${year} menyimpang ${formatValue(Math.abs(anomaly.deviationPct), { decimals: 1 })}% dari rata-rata bulan lain. Jangan dijadikan basis proyeksi sebelum dikoreksi ke sumber data.`,
+      headline: `Validasi data T/G/H ${r.label} sebelum dipakai`,
+      body: `Nilai ${formatValue(a.value)} T/G/H pada ${MONTH_NAMES[a.monthIndex]} ${year} menyimpang ${formatValue(Math.abs(a.deviationPct), { decimals: 1 })}% dari rata-rata bulan lain dan sementara dikecualikan dari rata-rata. Koreksi di sumber data.`,
       when: "Validasi",
     });
   }
@@ -439,13 +577,10 @@ export function analyzeKinerja(
             label: "Waiting Time (jam)",
           }
         : null,
-      cumulativeAverage(tghKeringNode, throughMonth) !== null
+      avgCommodityTgh !== null
         ? {
-            value: formatValue(
-              cumulativeAverage(tghKeringNode, throughMonth)!,
-              { decimals: 1 },
-            ),
-            label: "T/G/H Curah Kering",
+            value: formatValue(avgCommodityTgh, { decimals: 1 }),
+            label: "T/G/H rata-rata komoditas",
           }
         : null,
       {
@@ -473,8 +608,13 @@ export function analyzeKinerja(
     serviceAT,
     serviceWT,
     serviceSubtitle,
-    productivityTrend: months(tghKeringNode, throughMonth),
+    productivityDatasets: commodityRows.map((r) => ({
+      label: r.label,
+      data: months(r.tghNode, throughMonth),
+      color: r.color,
+    })),
     productivitySubtitle,
+    productivity,
     terminals,
     status,
     recommendations,

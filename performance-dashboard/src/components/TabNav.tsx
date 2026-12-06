@@ -1,6 +1,6 @@
-import type { TabId } from "../lib/types";
+import type { ViewId } from "../lib/types";
 
-const TABS: { id: TabId; label: string }[] = [
+const TABS: { id: ViewId; label: string }[] = [
   { id: "ARUS", label: "Arus" },
   { id: "KINERJA", label: "Kinerja" },
   { id: "UTILISASI", label: "Utilisasi" },
@@ -8,14 +8,19 @@ const TABS: { id: TabId; label: string }[] = [
 ];
 
 interface TabNavProps {
-  active: TabId;
-  onChange: (tab: TabId) => void;
+  active: ViewId;
+  onChange: (tab: ViewId) => void;
+  /** Label of the year-over-year view; omitted when no earlier year is configured. */
+  yoyLabel?: string;
 }
 
-export function TabNav({ active, onChange }: TabNavProps) {
+export function TabNav({ active, onChange, yoyLabel }: TabNavProps) {
+  const tabs = yoyLabel
+    ? [...TABS, { id: "YOY" as const, label: yoyLabel }]
+    : TABS;
   return (
     <nav className="tab-nav">
-      {TABS.map((tab) => (
+      {tabs.map((tab) => (
         <button
           key={tab.id}
           type="button"

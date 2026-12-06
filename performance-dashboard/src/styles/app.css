@@ -1176,6 +1176,36 @@ body {
   margin-top: 14px;
 }
 
+/* Bottom legend (donuts): centred under the ring. */
+.leg--bottom {
+  justify-content: center;
+  margin-bottom: 0;
+}
+
+.li-v {
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+/* Chart plot area. Its min-height comes from the chart component; beyond that
+   it stretches so every card in a grid row ends level, with no blank space
+   under the shorter cards. The canvas is taken out of flow so its own size
+   can't push the row taller (Chart.js resize feedback loop). */
+.cw {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.cw > canvas {
+  position: absolute;
+  inset: 0;
+}
+
+:is(.row2, .row-2, .row3, .row-3, .row-eq2, .row-eq3) > .card {
+  display: flex;
+  flex-direction: column;
+}
+
 .li {
   display: flex;
   align-items: center;
@@ -1451,4 +1481,32 @@ body {
   .rec-title {
     font-size: 17px;
   }
+}
+
+/* Note pinned to a row of the "Rincian Lengkap" table. */
+.tree-note-mark {
+  color: var(--status-amber);
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+.tree-card .tree-note {
+  margin: 12px;
+}
+
+/* A card whose body is just a table (no chart) stretches its table to the
+   row height, so it ends level with a taller chart card beside it instead of
+   leaving blank space underneath. */
+:is(.row2, .row-2, .row3, .row-3, .row-eq2, .row-eq3)
+  > .card:not(:has(.cw))
+  > .t {
+  flex: 1 1 auto;
+}
+
+/* Unit shown after a row label in compact comparison tables. */
+.t-unit {
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-soft);
+  margin-left: 2px;
 }

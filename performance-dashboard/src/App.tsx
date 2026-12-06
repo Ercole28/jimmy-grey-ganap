@@ -8,17 +8,33 @@ import { analyzeArus } from "./lib/analysis/arus";
 import { analyzeKinerja } from "./lib/analysis/kinerja";
 import { analyzeProduksi } from "./lib/analysis/produksi";
 import { analyzeUtilisasi } from "./lib/analysis/utilisasi";
+import { analyzeYoy } from "./lib/analysis/yoy";
 import { latestReportedMonth } from "./lib/months";
 import { reportFileName } from "./lib/reportNames";
-import type { TabId } from "./lib/types";
+import { DEFAULT_YEAR, YEAR_SOURCES } from "./lib/sheetUrls";
+import type { ViewId } from "./lib/types";
 import { ArusTab } from "./tabs/ArusTab";
 import { KinerjaTab } from "./tabs/KinerjaTab";
 import { ProduksiTab } from "./tabs/ProduksiTab";
 import { UtilisasiTab } from "./tabs/UtilisasiTab";
+import { YoyTab } from "./tabs/YoyTab";
 
 function App() {
-  const { sheets, loading, error, lastSynced, refresh } = useSheetData();
-  const [activeTab, setActiveTab] = useState<TabId>("ARUS");
+  const yearSource = DEFAULT_YEAR;
+  const { sheets, loading, error, lastSynced, refresh } =
+    useSheetData(yearSource);
+  const [activeTab, setActiveTab] = useState<ViewId>("ARUS");
+
+  // Previous year, for the "2025 vs 2026" view: loaded the first time that
+  // view is opened, then kept.
+  const prevSource = yearSource
+    ? YEAR_SOURCES.find((s) => Number(s.year) === Number(yearSource.year) - 1)
+    : undefined;
+  const [wantPrev, setWantPrev] = useState(false);
+  useEffect(() => {
+    if (activeTab === "YOY") setWantPrev(true);
+  }, [activeTab]);
+  const prev = useSheetData(wantPrev ? prevSource : undefined, true);
   const [throughMonth, setThroughMonth] = useState(0);
   const didInit = useRef(false);
   const {
@@ -71,10 +87,33 @@ function App() {
       sheets.PRODUKSI.roots,
       sheets.PRODUKSI.meta,
       throughMonth,
+      // Commodity volumes + Luar/Dalam Negeri split come from the ARUS tab.
+      sheets.ARUS?.roots,
     );
     header = analysis;
     body = <ProduksiTab analysis={analysis} roots={sheets.PRODUKSI.roots} />;
+  } else if (
+    activeTab === "YOY" &&
+    sheets.ARUS &&
+    sheets.KINERJA &&
+    sheets.PRODUKSI &&
+    prev.sheets.ARUS &&
+    prev.sheets.KINERJA &&
+    prev.sheets.PRODUKSI
+  ) {
+    const analysis = analyzeYoy(
+      { ARUS: sheets.ARUS, KINERJA: sheets.KINERJA, PRODUKSI: sheets.PRODUKSI },
+      {
+        ARUS: prev.sheets.ARUS,
+        KINERJA: prev.sheets.KINERJA,
+        PRODUKSI: prev.sheets.PRODUKSI,
+      },
+      throughMonth,
+    );
+    header = analysis;
+    body = <YoyTab analysis={analysis} />;
   }
+  const isYoy = activeTab === "YOY";
 
   return (
     <>
@@ -102,13 +141,30 @@ function App() {
           />
         )}
 
-        <TabNav active={activeTab} onChange={setActiveTab} />
+        <TabNav
+          active={activeTab}
+          onChange={setActiveTab}
+          yoyLabel={
+            prevSource && yearSource
+              ? `${prevSource.year} vs ${yearSource.year}`
+              : undefined
+          }
+        />
         <Toolbar
-          activeTab={activeTab}
+          activeTab={isYoy ? "ARUS" : activeTab}
+          source={yearSource}
+          sourceLabel={
+            isYoy && prevSource && yearSource
+              ? `ARUS · KINERJA · PRODUKSI (Google Sheets ${prevSource.year} & ${yearSource.year})`
+              : undefined
+          }
           throughMonth={throughMonth}
           onThroughMonthChange={setThroughMonth}
-          onRefresh={refresh}
-          loading={loading}
+          onRefresh={() => {
+            refresh();
+            if (isYoy) prev.refresh();
+          }}
+          loading={loading || prev.loading}
           lastSynced={lastSynced}
           exporting={exporting}
           exportError={exportError}
@@ -116,6 +172,11 @@ function App() {
         />
 
         {error && <div className="app-banner">Gagal memuat data: {error}</div>}
+        {isYoy && prev.error && (
+          <div className="app-banner">
+            Gagal memuat data {prevSource?.year}: {prev.error}
+          </div>
+        )}
 
         <main className="app-body">
           {body ?? <p className="k-lbl">Memuat data…</p>}

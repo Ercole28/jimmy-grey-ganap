@@ -41,16 +41,6 @@ export function ArusTab({ analysis: a, roots }: ArusTabProps) {
           <div className="card">
             <p className="card-t">Tren Bulanan Kunjungan &amp; Gross Tonnage</p>
             <p className="card-s">{a.trendSubtitle}</p>
-            <div className="leg">
-              <div className="li">
-                <span className="ls" style={{ background: "#1E62C4" }} />
-                Kunjungan (Call)
-              </div>
-              <div className="li">
-                <span className="lsp" />
-                Gross Tonnage (juta GT)
-              </div>
-            </div>
             <ComboBarLineChart
               labels={a.monthLabels}
               barLabel="Kunjungan (Call)"
@@ -75,33 +65,12 @@ export function ArusTab({ analysis: a, roots }: ArusTabProps) {
               data={a.voyageComposition.data}
               colors={["#0B8A60", "#1358A4", "#B6D2F0"]}
               unit="kunjungan"
+              legendValue="value-percent"
               centerTop="Total"
               centerBottom={formatValue(
                 a.voyageComposition.data.reduce((x, y) => x + y, 0),
               )}
             />
-            <div className="dl">
-              {a.voyageComposition.labels.map((label, i) => {
-                const total = a.voyageComposition.data.reduce(
-                  (x, y) => x + y,
-                  0,
-                );
-                const pct =
-                  total > 0 ? (a.voyageComposition.data[i] / total) * 100 : 0;
-                return (
-                  <div className="li" key={label}>
-                    <span
-                      className="ls"
-                      style={{
-                        background: ["#0B8A60", "#1358A4", "#B6D2F0"][i],
-                      }}
-                    />
-                    {label} · {formatValue(a.voyageComposition.data[i])} (
-                    {formatValue(pct, { decimals: 1 })}%)
-                  </div>
-                );
-              })}
-            </div>
           </div>
         </div>
 
@@ -114,6 +83,7 @@ export function ArusTab({ analysis: a, roots }: ArusTabProps) {
                 labels={a.cargoRanking.labels}
                 data={a.cargoRanking.data}
                 unit="kunjungan"
+                legendLabel="Kunjungan kapal (Call) · share"
               />
             ) : (
               <p className="k-lbl">Belum ada data.</p>
