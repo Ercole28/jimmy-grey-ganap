@@ -1,3 +1,6 @@
 - Top Padding upon Export
 - Legend on Pie or Donut Chart
 - Overlapping Chart Indicator
+- RKAP & last-year comparison (like the BPR management report): show Realisasi vs RKAP (full year + year-to-date) vs Realisasi last year, with achievement % (Real/RKAP s.d., Real/RKAP tahun, Real/Real tahun lalu). Needs a new data source, e.g. an RKAP tab in the Google Sheet, monthly by the same codes/rows as ARUS (kapal Unit/GT, barang Ton/M3 per commodity) and KINERJA (WT, ET/BT, T/G/H per commodity). Agree the tab format before building. Reference: "BPR Non Keuangan Reg 2 Banten Tahun 2026.xlsx", sheets KPL, BRG, Kinerja, Summary Ops.
+- Year switcher for all 4 tabs (option B): let every tab (Arus, Kinerja, Utilisasi, Produksi) show 2025 or 2026. The data layer already supports it (`YEAR_SOURCES` in `src/lib/sheetUrls.ts`, `useSheetData(source)`). Watch out: in the PRODUKSI tab, code 403.06 is HEWAN in 2025 but BAG CARGO in 2026, so the Produksi fallback (no ARUS) would mislabel 2025. The ARUS tab has 1 extra 2025 row (Kendaraan Ton), which doesn't matter because lookups are by code.
+- BPR vs sheet: in November the BPR report differs from the live sheet in two places (TUKS calls Nov 2026: sheet 235 vs BPR 165; Dermaga Umum GT Nov 2025: sheet 725.034 vs BPR 653.095). Every other month matches. Confirm with the data owner which one is final.
