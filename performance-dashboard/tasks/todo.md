@@ -100,3 +100,10 @@ Expected live (Jan–Nov): **3.467.270,59 Ton + 512.550 M3** (ARUS) (BPR: 3.467.
 - Checked: the 2025 file has the same KINERJA/UTILISASI layout; ARUS has the same codes (+1 row); PRODUKSI 403.06 = HEWAN in 2025 → cargo comes from ARUS.
 - Live vs BPR: cargo matches exactly for both years (all commodities, LN/DN). Ship traffic: 2 differences, both in November (see BACKLOG).
 - Tests 41/41, tsc, oxlint, build pass (bundle 504 kB, just over Vite's warning threshold).
+
+# Phase 5: year switcher + "Perbandingan BPR" (done)
+- Toolbar "Tahun" next to "Realisasi s.d." (shown when 2+ years are configured); switching jumps to that year's latest reported month (2025 → Desember).
+- `useSheetData` keeps a per-year cache (switching back is instant; Refresh re-downloads) and ignores late responses for a year already switched away from.
+- "2025 vs 2026" tab → "Perbandingan BPR": the report year comes from the switcher, plus a "Dibandingkan dengan" dropdown (every other year). The compared period is capped at the last month both years have.
+- Export names and footer codes follow the year (LAP2025_…, …_PerbandinganBPR_vs2025).
+- Checked in headless Chrome: all 4 tabs in 2025 and 2026, BPR tab both ways, back to 2026 from cache in ~0,2 s, no console errors.

@@ -20,23 +20,33 @@ import { UtilisasiTab } from "./tabs/UtilisasiTab";
 import { YoyTab } from "./tabs/YoyTab";
 
 function App() {
-  const yearSource = DEFAULT_YEAR;
-  const { sheets, loading, error, lastSynced, refresh } =
+  // ---- Report year (year switcher) ----
+  const years = YEAR_SOURCES.map((s) => s.year);
+  const [year, setYear] = useState(DEFAULT_YEAR?.year ?? "");
+  const yearSource = YEAR_SOURCES.find((s) => s.year === year);
+  const { sheets, loadedYear, loading, error, lastSynced, refresh } =
     useSheetData(yearSource);
   const [activeTab, setActiveTab] = useState<ViewId>("ARUS");
 
-  // Previous year, for the "2025 vs 2026" view: loaded the first time that
-  // view is opened, then kept.
-  const prevSource = yearSource
-    ? YEAR_SOURCES.find((s) => Number(s.year) === Number(yearSource.year) - 1)
-    : undefined;
-  const [wantPrev, setWantPrev] = useState(false);
+  // ---- Comparison year ("Perbandingan BPR") ----
+  // Any other configured year; defaults to the latest year before the report
+  // year. Its sheets load the first time the comparison view is opened.
+  const compareYears = years.filter((y) => y !== year);
+  const [comparePick, setComparePick] = useState<string | null>(null);
+  const compareYear =
+    comparePick && compareYears.includes(comparePick)
+      ? comparePick
+      : (compareYears.find((y) => y < year) ?? compareYears[0]);
+  const compareSource = YEAR_SOURCES.find((s) => s.year === compareYear);
+  const [wantCompare, setWantCompare] = useState(false);
   useEffect(() => {
-    if (activeTab === "YOY") setWantPrev(true);
+    if (activeTab === "YOY") setWantCompare(true);
   }, [activeTab]);
-  const prev = useSheetData(wantPrev ? prevSource : undefined, true);
+  const compare = useSheetData(wantCompare ? compareSource : undefined, true);
+
+  // ---- "Realisasi s.d." month: jumps to each year's latest reported month ----
   const [throughMonth, setThroughMonth] = useState(0);
-  const didInit = useRef(false);
+  const monthSetForYear = useRef<string | null>(null);
   const {
     targetRef,
     exporting,
@@ -46,19 +56,23 @@ function App() {
   } = useExportImage();
 
   useEffect(() => {
-    if (didInit.current) return;
+    if (loadedYear !== year || monthSetForYear.current === year) return;
     const loaded = Object.values(sheets).filter((s) => s !== null);
     if (loaded.length === 0) return;
     setThroughMonth(
       Math.max(...loaded.map((s) => latestReportedMonth(s!.roots))),
     );
-    didInit.current = true;
-  }, [sheets]);
+    monthSetForYear.current = year;
+  }, [sheets, loadedYear, year]);
+
+  // Sheets of a different year than the one selected are still on screen
+  // while the new year loads: don't analyse them with the new year's month.
+  const ready = loadedYear === year;
 
   let header = null;
   let body = null;
 
-  if (activeTab === "ARUS" && sheets.ARUS) {
+  if (activeTab === "ARUS" && ready && sheets.ARUS) {
     const analysis = analyzeArus(
       sheets.ARUS.roots,
       sheets.ARUS.meta,
@@ -66,7 +80,7 @@ function App() {
     );
     header = analysis;
     body = <ArusTab analysis={analysis} roots={sheets.ARUS.roots} />;
-  } else if (activeTab === "KINERJA" && sheets.KINERJA) {
+  } else if (activeTab === "KINERJA" && ready && sheets.KINERJA) {
     const analysis = analyzeKinerja(
       sheets.KINERJA.roots,
       sheets.KINERJA.meta,
@@ -74,7 +88,7 @@ function App() {
     );
     header = analysis;
     body = <KinerjaTab analysis={analysis} roots={sheets.KINERJA.roots} />;
-  } else if (activeTab === "UTILISASI" && sheets.UTILISASI) {
+  } else if (activeTab === "UTILISASI" && ready && sheets.UTILISASI) {
     const analysis = analyzeUtilisasi(
       sheets.UTILISASI.roots,
       sheets.UTILISASI.meta,
@@ -82,7 +96,7 @@ function App() {
     );
     header = analysis;
     body = <UtilisasiTab analysis={analysis} roots={sheets.UTILISASI.roots} />;
-  } else if (activeTab === "PRODUKSI" && sheets.PRODUKSI) {
+  } else if (activeTab === "PRODUKSI" && ready && sheets.PRODUKSI) {
     const analysis = analyzeProduksi(
       sheets.PRODUKSI.roots,
       sheets.PRODUKSI.meta,
@@ -94,24 +108,44 @@ function App() {
     body = <ProduksiTab analysis={analysis} roots={sheets.PRODUKSI.roots} />;
   } else if (
     activeTab === "YOY" &&
+    ready &&
+    compare.loadedYear === compareYear &&
     sheets.ARUS &&
     sheets.KINERJA &&
     sheets.PRODUKSI &&
-    prev.sheets.ARUS &&
-    prev.sheets.KINERJA &&
-    prev.sheets.PRODUKSI
+    compare.sheets.ARUS &&
+    compare.sheets.KINERJA &&
+    compare.sheets.PRODUKSI
   ) {
+    // Same months in both years: stop at the last month both have data for.
+    const comparePeriod = Math.min(
+      throughMonth,
+      Math.max(
+        ...[
+          compare.sheets.ARUS,
+          compare.sheets.KINERJA,
+          compare.sheets.PRODUKSI,
+        ].map((s) => latestReportedMonth(s.roots)),
+      ),
+    );
     const analysis = analyzeYoy(
       { ARUS: sheets.ARUS, KINERJA: sheets.KINERJA, PRODUKSI: sheets.PRODUKSI },
       {
-        ARUS: prev.sheets.ARUS,
-        KINERJA: prev.sheets.KINERJA,
-        PRODUKSI: prev.sheets.PRODUKSI,
+        ARUS: compare.sheets.ARUS,
+        KINERJA: compare.sheets.KINERJA,
+        PRODUKSI: compare.sheets.PRODUKSI,
       },
-      throughMonth,
+      comparePeriod,
     );
     header = analysis;
-    body = <YoyTab analysis={analysis} />;
+    body = (
+      <YoyTab
+        analysis={analysis}
+        compareYears={compareYears}
+        compareYear={compareYear}
+        onCompareYearChange={setComparePick}
+      />
+    );
   }
   const isYoy = activeTab === "YOY";
 
@@ -144,37 +178,38 @@ function App() {
         <TabNav
           active={activeTab}
           onChange={setActiveTab}
-          yoyLabel={
-            prevSource && yearSource
-              ? `${prevSource.year} vs ${yearSource.year}`
-              : undefined
-          }
+          yoyLabel={years.length > 1 ? "Perbandingan BPR" : undefined}
         />
         <Toolbar
           activeTab={isYoy ? "ARUS" : activeTab}
           source={yearSource}
           sourceLabel={
-            isYoy && prevSource && yearSource
-              ? `ARUS · KINERJA · PRODUKSI (Google Sheets ${prevSource.year} & ${yearSource.year})`
+            isYoy && compareYear
+              ? `ARUS · KINERJA · PRODUKSI (Google Sheets ${compareYear} & ${year})`
               : undefined
           }
+          years={years}
+          year={year}
+          onYearChange={setYear}
           throughMonth={throughMonth}
           onThroughMonthChange={setThroughMonth}
           onRefresh={() => {
             refresh();
-            if (isYoy) prev.refresh();
+            if (isYoy) compare.refresh();
           }}
-          loading={loading || prev.loading}
+          loading={loading || (isYoy && compare.loading)}
           lastSynced={lastSynced}
           exporting={exporting}
           exportError={exportError}
-          onExport={() => exportPng(reportFileName(activeTab))}
+          onExport={() =>
+            exportPng(reportFileName(activeTab, year, compareYear))
+          }
         />
 
         {error && <div className="app-banner">Gagal memuat data: {error}</div>}
-        {isYoy && prev.error && (
+        {isYoy && compare.error && (
           <div className="app-banner">
-            Gagal memuat data {prevSource?.year}: {prev.error}
+            Gagal memuat data {compareYear}: {compare.error}
           </div>
         )}
 

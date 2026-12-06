@@ -1,11 +1,16 @@
 import { useState } from "react";
 import { MONTH_NAMES } from "../lib/months";
 import { editUrl, type YearSource } from "../lib/sheetUrls";
+import { ToolbarSelect } from "./ToolbarSelect";
 import type { TabId } from "../lib/types";
 
 interface ToolbarProps {
   activeTab: TabId;
   source: YearSource | undefined;
+  /** Configured report years, newest first; the switcher shows when there are 2+. */
+  years: string[];
+  year: string;
+  onYearChange: (year: string) => void;
   /** Overrides the "Sumber Data" text (e.g. for the multi-sheet comparison). */
   sourceLabel?: string;
   throughMonth: number;
@@ -30,6 +35,9 @@ export function Toolbar({
   activeTab,
   source,
   sourceLabel,
+  years,
+  year,
+  onYearChange,
   throughMonth,
   onThroughMonthChange,
   onRefresh,
@@ -52,62 +60,24 @@ export function Toolbar({
     <div className="toolbar">
       <div className="toolbar__row">
         <div className="toolbar__group">
+          {years.length > 1 && (
+            <>
+              <span className="toolbar__label">Tahun</span>
+              <ToolbarSelect
+                value={year}
+                options={years.map((y) => ({ value: y, label: y }))}
+                onChange={onYearChange}
+                ariaLabel="Tahun laporan"
+              />
+            </>
+          )}
           <span className="toolbar__label">Realisasi s.d.</span>
-          <div className="toolbar__select-wrap">
-            <svg
-              className="toolbar__select-icon"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect
-                x="3"
-                y="5"
-                width="18"
-                height="16"
-                rx="3"
-                stroke="currentColor"
-                strokeWidth="2"
-              />
-              <path d="M3 10h18" stroke="currentColor" strokeWidth="2" />
-              <path
-                d="M8 3v4M16 3v4"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <select
-              className="toolbar__select"
-              value={throughMonth}
-              onChange={(e) => onThroughMonthChange(Number(e.target.value))}
-              aria-label="Realisasi kumulatif s.d. bulan"
-            >
-              {MONTH_NAMES.map((name, i) => (
-                <option key={name} value={i}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <svg
-              className="toolbar__select-chevron"
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M6 9l6 6 6-6"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
+          <ToolbarSelect
+            value={throughMonth}
+            options={MONTH_NAMES.map((name, i) => ({ value: i, label: name }))}
+            onChange={onThroughMonthChange}
+            ariaLabel="Realisasi kumulatif s.d. bulan"
+          />
         </div>
 
         <div className="toolbar__group">
@@ -153,7 +123,7 @@ export function Toolbar({
 
       <div className="toolbar__editrow">
         <span className="toolbar__editlabel">
-          Sumber Data: {sourceLabel ?? `${activeTab} (Google Sheets)`}
+          Sumber Data: {sourceLabel ?? `${activeTab} (Google Sheets ${year})`}
         </span>
         <div className="toolbar__editactions">
           <button
