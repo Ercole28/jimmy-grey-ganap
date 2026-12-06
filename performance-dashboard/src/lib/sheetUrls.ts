@@ -13,8 +13,9 @@ export interface YearSource {
   gids: Record<TabId, string>;
 }
 
-const env = import.meta.env;
-
+// Read each variable as `import.meta.env.VITE_…` directly. Referencing the
+// whole `import.meta.env` object makes Vite inline EVERY VITE_ variable into
+// the public bundle (it leaked an unused API key that way).
 const YEAR_CONFIG: {
   year: string;
   sheetId: string | undefined;
@@ -23,7 +24,9 @@ const YEAR_CONFIG: {
   {
     year: "2026",
     // VITE_GOOGLE_SHEET_ID is the pre-multi-year name, still accepted.
-    sheetId: env.VITE_GOOGLE_SHEET_ID_2026 || env.VITE_GOOGLE_SHEET_ID,
+    sheetId:
+      import.meta.env.VITE_GOOGLE_SHEET_ID_2026 ||
+      import.meta.env.VITE_GOOGLE_SHEET_ID,
     // gid per tab, from SOURCE.md
     gids: {
       ARUS: "1702648279",
@@ -34,7 +37,7 @@ const YEAR_CONFIG: {
   },
   {
     year: "2025",
-    sheetId: env.VITE_GOOGLE_SHEET_ID_2025,
+    sheetId: import.meta.env.VITE_GOOGLE_SHEET_ID_2025,
     // The 2025 file is a copy of the same template, so the tab gids match
     // 2026 (confirmed by the user, 2026-12-06).
     gids: {
