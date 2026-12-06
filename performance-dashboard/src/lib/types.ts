@@ -22,6 +22,9 @@ export interface ParsedSheet {
 
 export type TabId = "ARUS" | "KINERJA" | "UTILISASI" | "PRODUKSI";
 
+/** What the tab bar can show: one sheet tab, or the year-over-year view. */
+export type ViewId = TabId | "YOY";
+
 export type KpiColor = "green" | "amber" | "purple" | "red" | "blue";
 
 export interface InsightSegment {

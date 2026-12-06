@@ -1,5 +1,3 @@
-import { BarChart } from "../components/charts/BarChart";
-import { BLUE_PROGRESSION } from "../components/charts/chartTheme";
 import { ComboBarLineChart } from "../components/charts/ComboBarLineChart";
 import { GroupedBarChart } from "../components/charts/GroupedBarChart";
 import { StackedBarChart } from "../components/charts/StackedBarChart";
@@ -10,7 +8,7 @@ import { Recommendations } from "../components/Recommendations";
 import { StatusBar } from "../components/StatusBar";
 import { useTreeExpansion } from "../hooks/useTreeExpansion";
 import type { KinerjaAnalysis } from "../lib/analysis/kinerja";
-import { formatValue } from "../lib/months";
+import { MONTH_NAMES, formatValue } from "../lib/months";
 import type { SheetNode } from "../lib/types";
 
 interface KinerjaTabProps {
@@ -41,14 +39,6 @@ export function KinerjaTab({ analysis: a, roots }: KinerjaTabProps) {
           <div className="card">
             <p className="card-t">Tren Efisiensi Tambat (ET/BT) per Terminal</p>
             <p className="card-s">{a.etbtTrendSubtitle}</p>
-            <div className="leg">
-              {a.etbtTrendDatasets.map((ds) => (
-                <div className="li" key={ds.label}>
-                  <span className="ls" style={{ background: ds.color }} />
-                  {ds.label}
-                </div>
-              ))}
-            </div>
             <GroupedBarChart
               labels={a.monthLabels}
               datasets={a.etbtTrendDatasets}
@@ -60,14 +50,6 @@ export function KinerjaTab({ analysis: a, roots }: KinerjaTabProps) {
           <div className="card">
             <p className="card-t">Komposisi Waktu Tambat (BT)</p>
             <p className="card-s">{a.btCompositionSubtitle}</p>
-            <div className="leg">
-              {a.btCompositionDatasets.map((ds) => (
-                <div className="li" key={ds.label}>
-                  <span className="ls" style={{ background: ds.color }} />
-                  {ds.label}
-                </div>
-              ))}
-            </div>
             <StackedBarChart
               labels={a.btCompositionLabels}
               datasets={a.btCompositionDatasets}
@@ -77,20 +59,77 @@ export function KinerjaTab({ analysis: a, roots }: KinerjaTabProps) {
           </div>
         </div>
 
-        <div className="row-eq3">
+        <div className="row2">
+          <div className="card">
+            <p className="card-t">
+              Produktivitas B/M per Komoditas (T/G/H, Konsolidasi)
+            </p>
+            <p className="card-s">{a.productivitySubtitle}</p>
+            <GroupedBarChart
+              labels={a.monthLabels}
+              datasets={a.productivityDatasets}
+              unit="T/G/H"
+              yAxisTitle="T/G/H"
+              showDatalabels={false}
+            />
+          </div>
+          <div className="card">
+            <p className="card-t">Rincian Produktivitas per Komoditas</p>
+            <p className="card-s">
+              Rata-rata {a.eyebrow.split("·")[1]?.trim() ?? "periode berjalan"}{" "}
+              (Konsolidasi). Tren = bulan pertama vs terakhir.
+            </p>
+            <table className="t">
+              <thead>
+                <tr>
+                  <th>Komoditas</th>
+                  <th className="r">T/G/H</th>
+                  <th className="r">T/S/D</th>
+                  <th className="r">Tren</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a.productivity.map((p) => (
+                  <tr key={p.label} className={p.isBest ? "hl" : undefined}>
+                    <td>
+                      {p.label}
+                      {p.anomaly ? " *" : ""}
+                    </td>
+                    <td className={`r fw${p.isBest ? " bl" : ""}`}>
+                      {formatValue(p.tgh, { decimals: 1 })}
+                    </td>
+                    <td className="r">{formatValue(p.tsd, { decimals: 0 })}</td>
+                    <td className="r">
+                      {p.trendPct === null
+                        ? "—"
+                        : `${p.trendPct >= 0 ? "▲" : "▼"} ${formatValue(Math.abs(p.trendPct), { decimals: 1 })}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {a.productivity.some((p) => p.anomaly) && (
+              <div className="nb">
+                <p className="nb-t">* Anomali Data</p>
+                <p className="nb-b">
+                  {a.productivity
+                    .filter((p) => p.anomaly)
+                    .map(
+                      (p) =>
+                        `${p.label}: ${formatValue(p.anomaly!.value)} T/G/H (${MONTH_NAMES[p.anomaly!.monthIndex]})`,
+                    )
+                    .join("; ")}{" "}
+                  — dikecualikan dari rata-rata, perlu dikoreksi di sumber.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="row2">
           <div className="card">
             <p className="card-t">Waktu Pelayanan Kapal (WT &amp; AT)</p>
             <p className="card-s">{a.serviceSubtitle}</p>
-            <div className="leg">
-              <div className="li">
-                <span className="ls" style={{ background: "#1E62C4" }} />
-                Approach Time (jam)
-              </div>
-              <div className="li">
-                <span className="ls" style={{ background: "#0B8A60" }} />
-                Waiting Time (jam)
-              </div>
-            </div>
             <ComboBarLineChart
               labels={a.serviceLabels}
               barLabel="Approach Time (AT)"
@@ -105,17 +144,7 @@ export function KinerjaTab({ analysis: a, roots }: KinerjaTabProps) {
               barAxisTitle="AT"
               lineAxisTitle="WT"
               barMax={1}
-            />
-          </div>
-          <div className="card">
-            <p className="card-t">Produktivitas T/G/H Curah Kering</p>
-            <p className="card-s">{a.productivitySubtitle}</p>
-            <BarChart
-              labels={a.monthLabels}
-              data={a.productivityTrend}
-              colors={BLUE_PROGRESSION.concat(BLUE_PROGRESSION)}
-              unit="T/G/H"
-              decimals={1}
+              height={200}
             />
           </div>
           <div className="card">

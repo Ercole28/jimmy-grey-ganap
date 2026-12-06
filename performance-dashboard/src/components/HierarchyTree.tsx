@@ -4,11 +4,29 @@ import { formatValue } from "../lib/months";
 import { nodeKey } from "../lib/tree";
 import type { SheetNode } from "../lib/types";
 
+/** A note pinned to one row (matched by code + unit) of the detail table. */
+export interface TreeNote {
+  code: string;
+  unit: string;
+  title: string;
+  text: string;
+}
+
 interface HierarchyTreeProps {
   roots: SheetNode[];
   expanded: Set<string>;
   onToggle: (key: string) => void;
+  notes?: TreeNote[];
 }
+
+const noteFor = (node: SheetNode, notes: TreeNote[]) =>
+  notes.findIndex((n) => n.code === node.code && n.unit === node.unit);
+
+/** True when a collapsed branch hides a noted row, so its header can carry the mark. */
+const hidesNote = (node: SheetNode, notes: TreeNote[]): boolean =>
+  node.children.some((c) => noteFor(c, notes) >= 0 || hidesNote(c, notes));
+
+const mark = (i: number) => "*".repeat(i + 1);
 
 // Highlight only true grand-total rows ("Jumlah kunjungan kapal"), not the
 // per-branch subtotals feeding into them ("Jumlah kunjungan kapal di DERMAGA
@@ -22,12 +40,14 @@ function TreeRows({
   depth,
   expanded,
   onToggle,
+  notes,
 }: {
   nodes: SheetNode[];
   path: number[];
   depth: number;
   expanded: Set<string>;
   onToggle: (key: string) => void;
+  notes: TreeNote[];
 }) {
   return (
     <>
@@ -37,11 +57,21 @@ function TreeRows({
         const isLeaf = node.unit !== undefined;
         const hasChildren = node.children.length > 0;
         const isExpanded = expanded.has(key);
-        const rowClass = !isLeaf
-          ? "tt"
-          : GRAND_TOTAL_RE.test(node.label)
+        const noteIdx = isLeaf ? noteFor(node, notes) : -1;
+        const rowClass =
+          noteIdx >= 0
             ? "hl"
-            : undefined;
+            : !isLeaf
+              ? "tt"
+              : GRAND_TOTAL_RE.test(node.label)
+                ? "hl"
+                : undefined;
+        const noteMark =
+          noteIdx >= 0 ? (
+            <sup className="tree-note-mark">{mark(noteIdx)}</sup>
+          ) : hasChildren && !isExpanded && hidesNote(node, notes) ? (
+            <sup className="tree-note-mark">*</sup>
+          ) : null;
 
         return (
           <Fragment key={key}>
@@ -60,9 +90,13 @@ function TreeRows({
                       {isExpanded ? "▾" : "▸"}
                     </span>
                     {node.label}
+                    {noteMark}
                   </button>
                 ) : (
-                  node.label
+                  <>
+                    {node.label}
+                    {noteMark}
+                  </>
                 )}
               </td>
               <td className="tree-cell__unit">{node.unit ?? ""}</td>
@@ -78,6 +112,7 @@ function TreeRows({
                 depth={depth + 1}
                 expanded={expanded}
                 onToggle={onToggle}
+                notes={notes}
               />
             )}
           </Fragment>
@@ -91,28 +126,40 @@ export function HierarchyTree({
   roots,
   expanded,
   onToggle,
+  notes = [],
 }: HierarchyTreeProps) {
   return (
-    <table className="t">
-      <thead>
-        <tr>
-          <th>Uraian</th>
-          <th>Satuan</th>
-          {MONTH_NAMES_SHORT.map((m) => (
-            <th key={m}>{m}</th>
-          ))}
-          <th>Total</th>
-        </tr>
-      </thead>
-      <tbody>
-        <TreeRows
-          nodes={roots}
-          path={[]}
-          depth={0}
-          expanded={expanded}
-          onToggle={onToggle}
-        />
-      </tbody>
-    </table>
+    <>
+      <table className="t">
+        <thead>
+          <tr>
+            <th>Uraian</th>
+            <th>Satuan</th>
+            {MONTH_NAMES_SHORT.map((m) => (
+              <th key={m}>{m}</th>
+            ))}
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <TreeRows
+            nodes={roots}
+            path={[]}
+            depth={0}
+            expanded={expanded}
+            onToggle={onToggle}
+            notes={notes}
+          />
+        </tbody>
+      </table>
+      {notes.map((n, i) => (
+        <div className="nb tree-note" key={`${n.code}-${n.unit}`}>
+          <p className="nb-t">
+            {mark(i)} {n.title}
+          </p>
+          <p className="nb-b">{n.text}</p>
+        </div>
+      ))}
+    </>
   );
 }

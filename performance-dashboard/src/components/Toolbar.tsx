@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { MONTH_NAMES } from "../lib/months";
-import { editUrl } from "../lib/sheetUrls";
+import { editUrl, type YearSource } from "../lib/sheetUrls";
 import type { TabId } from "../lib/types";
 
 interface ToolbarProps {
   activeTab: TabId;
+  source: YearSource | undefined;
+  /** Overrides the "Sumber Data" text (e.g. for the multi-sheet comparison). */
+  sourceLabel?: string;
   throughMonth: number;
   onThroughMonthChange: (index: number) => void;
   onRefresh: () => void;
@@ -25,6 +28,8 @@ function formatSyncedAt(date: Date | null): string {
 
 export function Toolbar({
   activeTab,
+  source,
+  sourceLabel,
   throughMonth,
   onThroughMonthChange,
   onRefresh,
@@ -35,7 +40,7 @@ export function Toolbar({
   onExport,
 }: ToolbarProps) {
   const [copied, setCopied] = useState(false);
-  const link = editUrl(activeTab);
+  const link = source ? editUrl(source, activeTab) : "";
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(link);
@@ -140,13 +145,15 @@ export function Toolbar({
             </svg>
             {exporting ? "Membuat PNG…" : "Export High Quality PNG"}
           </button>
-          {exportError && <span className="toolbar__export-error">{exportError}</span>}
+          {exportError && (
+            <span className="toolbar__export-error">{exportError}</span>
+          )}
         </div>
       </div>
 
       <div className="toolbar__editrow">
         <span className="toolbar__editlabel">
-          Sumber Data: {activeTab} (Google Sheets)
+          Sumber Data: {sourceLabel ?? `${activeTab} (Google Sheets)`}
         </span>
         <div className="toolbar__editactions">
           <button

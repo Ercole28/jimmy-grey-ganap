@@ -83,3 +83,25 @@ export const barDatalabel = (color = "#061628", decimals = 0) => ({
   padding: { top: 1, bottom: 1, left: 4, right: 4 },
   formatter: (v: number) => idLocale(v, decimals),
 });
+
+/** One corner radius for every bar in every chart. */
+export const BAR_RADIUS = 4;
+
+/**
+ * Legend swatch for a series drawn in several shades (e.g. peak-month
+ * highlighting): a gradient of its distinct colours, or the colour itself.
+ */
+export function seriesSwatch(colors: string | string[]): string {
+  const list = Array.isArray(colors) ? colors : [colors];
+  const unique = [...new Set(list)];
+  return unique.length <= 1
+    ? (unique[0] ?? "#1E62C4")
+    : `linear-gradient(90deg, ${unique.join(", ")})`;
+}
+
+/** Multi-series tooltips: hovering anywhere in a month lists every series. */
+export const INDEX_INTERACTION = { mode: "index" as const, intersect: false };
+
+/** Tooltip title from a (possibly two-line) axis label: ["Mar","2026"] → "Mar 2026". */
+export const tooltipTitle = (items: { label: string }[]) =>
+  (items[0]?.label ?? "").replace(/,/g, " ");

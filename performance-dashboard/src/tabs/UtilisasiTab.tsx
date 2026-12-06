@@ -40,14 +40,6 @@ export function UtilisasiTab({ analysis: a, roots }: UtilisasiTabProps) {
           <div className="card">
             <p className="card-t">Tren BOR Terminal</p>
             <p className="card-s">{a.borSubtitle}</p>
-            <div className="leg">
-              {a.borTrendDatasets.map((ds) => (
-                <div className="li" key={ds.label}>
-                  <span className="ls" style={{ background: ds.color }} />
-                  {ds.label}
-                </div>
-              ))}
-            </div>
             <GroupedBarChart
               labels={a.monthLabels}
               datasets={a.borTrendDatasets}
@@ -64,6 +56,7 @@ export function UtilisasiTab({ analysis: a, roots }: UtilisasiTabProps) {
                 labels={a.readinessRanking.labels}
                 data={a.readinessRanking.data}
                 colors={a.readinessRanking.colors}
+                legend={a.readinessRanking.legend}
                 unit="%"
                 isRatio
                 decimals={1}
@@ -81,6 +74,7 @@ export function UtilisasiTab({ analysis: a, roots }: UtilisasiTabProps) {
                 labels={a.utilizationRanking.labels}
                 data={a.utilizationRanking.data}
                 colors={a.utilizationRanking.colors}
+                legendLabel="Utilisasi alat (%) — makin gelap makin tinggi"
                 unit="%"
                 isRatio
                 decimals={1}
@@ -99,6 +93,7 @@ export function UtilisasiTab({ analysis: a, roots }: UtilisasiTabProps) {
             <BarChart
               labels={a.monthLabels}
               data={a.sorTrend}
+              legendLabel="SOR Terminal Curah Kering (%)"
               colors={GREEN_PROGRESSION.concat(GREEN_PROGRESSION)}
               unit="%"
               decimals={1}
@@ -108,16 +103,6 @@ export function UtilisasiTab({ analysis: a, roots }: UtilisasiTabProps) {
           <div className="card">
             <p className="card-t">Kinerja Kapal Tunda</p>
             <p className="card-s">{a.kapalTundaSubtitle}</p>
-            <div className="leg">
-              <div className="li">
-                <span className="ls" style={{ background: "#1E62C4" }} />
-                Utilisasi
-              </div>
-              <div className="li">
-                <span className="ls" style={{ background: "#0B8A60" }} />
-                Kesiapan
-              </div>
-            </div>
             <ComboBarLineChart
               labels={a.monthLabels}
               barLabel="Utilisasi"
@@ -143,6 +128,7 @@ export function UtilisasiTab({ analysis: a, roots }: UtilisasiTabProps) {
             <BarChart
               labels={a.monthLabels}
               data={a.bbmTrend}
+              legendLabel="Konsumsi BBM Kapal Tunda (L)"
               colors={[
                 "#1E62C4",
                 "#1E62C4",

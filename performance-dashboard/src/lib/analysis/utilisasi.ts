@@ -48,7 +48,13 @@ export interface UtilisasiAnalysis extends ReportHeaderData {
   monthLabels: string[][];
   borTrendDatasets: { label: string; data: (number | null)[]; color: string }[];
   borSubtitle: string;
-  readinessRanking: { labels: string[]; data: number[]; colors: string[] };
+  readinessRanking: {
+    labels: string[];
+    data: number[];
+    colors: string[];
+    /** What each bar colour means. */
+    legend: { label: string; color: string }[];
+  };
   readinessSubtitle: string;
   utilizationRanking: { labels: string[]; data: number[]; colors: string[] };
   utilizationSubtitle: string;
@@ -458,6 +464,11 @@ export function analyzeUtilisasi(
       labels: readinessRanking.map((r) => r.label),
       data: readinessRanking.map((r) => r.value),
       colors: readinessColors,
+      legend: [
+        { label: "Tertinggi", color: READY_GREEN },
+        { label: "≥ 90%", color: READY_BLUE },
+        { label: "< 90%", color: READY_RED },
+      ].filter((l) => (readinessColors as string[]).includes(l.color)),
     },
     readinessSubtitle,
     utilizationRanking: {
